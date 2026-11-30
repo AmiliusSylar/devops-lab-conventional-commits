@@ -9,6 +9,7 @@ check() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then echo "PASS  $d"; pa
 msgok() { local f; f=$(mktemp); printf '%s\n' "$1" > "$f"; "$ROOT/hooks/commit-msg" "$f" >/dev/null 2>&1; local r=$?; rm -f "$f"; return $r; }
 accepts() { msgok "$1"; }
 rejects() { ! msgok "$1"; }
+info() { local d="$1"; shift; if "$@" >/dev/null 2>&1; then echo "INFO  yes: $d"; else echo "INFO  not yet: $d"; fi; }
 tmprepo() { local d; d=$(mktemp -d); git -C "$d" init -q -b main; git -C "$d" config user.name t; git -C "$d" config user.email t@t; git -C "$d" config commit.gpgsign false
   echo 1 > "$d/f"; git -C "$d" add -A; git -C "$d" commit -q -m "feat: start"; git -C "$d" tag -a v1.0.0 -m x; echo "$d"; }
 bump() { local d; d=$(tmprepo); local n=0; for m in "$@"; do n=$((n+1)); echo $n >> "$d/f"; git -C "$d" add -A; git -C "$d" commit -q -m "$m"; done; "$ROOT/next-version.sh" "$d" 2>/dev/null | tail -1 | tr -d '[:space:]'; rm -rf "$d"; }
@@ -29,12 +30,12 @@ check "has a BREAKING section with the renamed fields"   bash -c "grep -qi 'brea
 check "leaves out chore, wip and unstructured commits"   bash -c "! grep -qE 'bump fastapi|^.*wip|fix stuff' <<< \"$out\""
 check "only contains commits since the last tag (not v1.0.0 era)" bash -c "! grep -q 'reject urls without scheme' <<< \"$out\""
 
-echo "== next-version.sh =="
-check "seeded history (breaking change) gives 2.0.0"     test "$(./next-version.sh 2>/dev/null | tail -1 | tr -d '[:space:]')" = 2.0.0
-check "one fix gives 1.0.1"                              test "$(bump 'fix: x')" = 1.0.1
-check "a feature and a fix give 1.1.0"                   test "$(bump 'fix: x' 'feat: y')" = 1.1.0
-check "a BREAKING CHANGE footer gives 2.0.0"             test "$(bump $'feat: y\n\nBREAKING CHANGE: removes /v1')" = 2.0.0
-check "only docs and chore commits give 1.0.0 (no release needed)" test "$(bump 'docs: x' 'chore: y')" = 1.0.0
+echo "== next-version.sh (optional, Part 4: INFO only, never a failure) =="
+info "seeded history (breaking change) gives 2.0.0"     test "$(./next-version.sh 2>/dev/null | tail -1 | tr -d '[:space:]')" = 2.0.0
+info "one fix gives 1.0.1"                              test "$(bump 'fix: x')" = 1.0.1
+info "a feature and a fix give 1.1.0"                   test "$(bump 'fix: x' 'feat: y')" = 1.1.0
+info "a BREAKING CHANGE footer gives 2.0.0"             test "$(bump $'feat: y\n\nBREAKING CHANGE: removes /v1')" = 2.0.0
+info "only docs and chore commits give 1.0.0 (no release needed)" test "$(bump 'docs: x' 'chore: y')" = 1.0.0
 
 echo "== Cleaning up the history =="
 check "branch 'cleaned' exists in the sandbox"           git -C "$SB" rev-parse --verify -q cleaned
