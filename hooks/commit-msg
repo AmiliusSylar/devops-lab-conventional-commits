@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# commit-msg hook: rejects commit messages that do not follow Conventional Commits.
+# Git runs it with ONE argument: the path of a file that holds the message being committed.
+# Exit code 0 = accept the commit. Any other exit code = reject it.
+#
+# Test it by hand (from the lab folder):
+#   echo "fixed stuff" > /tmp/m && hooks/commit-msg /tmp/m; echo "exit code: $?"
+
+msg_file="$1"
+first=$(head -n1 "$msg_file")     # we only check the first line (the "subject line")
+
+# Merge and revert commits are written by Git itself: always accept them.
+case "$first" in
+  Merge\ *|Revert\ *) exit 0 ;;
+esac
+
+# The rule, built from small pieces. A regular expression ("regex") describes a pattern of text.
+# Read the regex cheat sheet in Part 2 of the lab, then replace each TODO.
+types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'   # done for you: one of these words
+
+# TODO 1: the optional scope, like (api) or (stats): an opening bracket, at least one lowercase
+#         letter, digit or dash, a closing bracket. Brackets must be written \( and \) in a regex.
+scope='TODO'
+
+# TODO 2: the subject after ": ": between 3 and 72 characters of anything.
+subject='TODO'
+
+# The whole line: start, a type, an optional scope, an optional !, a colon, ONE space, the subject, end.
+re="^($types)($scope)?!?: $subject\$"
+
+if [[ ! "$first" =~ $re ]]; then
+  echo "Commit message rejected." >&2
+  echo "  expected: type(scope): subject   for example: fix(api): handle empty url" >&2
+  echo "  types:    ${types//|/ }" >&2
+  echo "  got:      $first" >&2
+  exit 1
+fi
+exit 0

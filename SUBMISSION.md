@@ -4,7 +4,7 @@ Fork URL: <!-- paste the URL of your fork here -->
 
 ## Files to commit
 
-- [ ] `hooks/commit-msg`, `changelog.sh` and `next-version.sh`: committed to the repo
+- [ ] `hooks/commit-msg`, `changelog.sh` and `next-version.sh`: the starters, with your TODOs filled in, committed to the repo
 
 ## Questions
 

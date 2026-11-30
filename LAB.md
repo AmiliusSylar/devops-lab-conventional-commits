@@ -24,29 +24,82 @@
 > - Write `next-version.sh` that decides the next semantic version
 > - Clean up a messy branch without losing a single commit
 
-**Time:** 60-75 min | **Cost:** free | **You need:** Git and bash in your Ubuntu environment
+**Time:** 90 min | **Cost:** free | **You need:** Git and bash in your Ubuntu environment
+
+> [!NOTE]
+> **New to scripts?** You will not write three programs from scratch. The repository already contains `hooks/commit-msg`, `changelog.sh` and `next-version.sh` with all the plumbing done and a worked example in each. Your job is the **rules**: the few lines marked `TODO`. Every part below explains exactly what those lines must do.
+
+---
+
+## Before you start: commit messages with a grammar
+
+A **Conventional Commit** message starts like this:
+
+```text
+type(scope)!: subject
+```
+
+| Part | Required? | Example | Meaning |
+|------|-----------|---------|---------|
+| `type` | yes | `feat`, `fix`, `docs`, `chore` ... | what kind of change |
+| `(scope)` | no | `(api)`, `(stats)` | which part of the app |
+| `!` | no | `feat(stats)!:` | this change **breaks** existing users |
+| `: ` | yes | colon and **one** space | the separator |
+| `subject` | yes | `add custom aliases` | what changed, in a few words |
+
+Why bother? Because a computer can then read the history: write the release notes, and decide the next **version number**. Versions have three numbers, `MAJOR.MINOR.PATCH`:
+
+| The commits since the last release contain | The next version from `1.2.0` is |
+|--------------------------------------------|----------------------------------|
+| a breaking change (`!` or a `BREAKING CHANGE:` line) | `2.0.0` (major) |
+| a `feat`, nothing breaking | `1.3.0` (minor) |
+| only `fix` commits | `1.2.1` (patch) |
+| only `docs`, `chore` and the like | `1.2.0` (no release needed) |
+
+**Running a script.** A script is a text file of commands. You run it by typing its path: `./changelog.sh` means "the file `changelog.sh` in this folder". If you get `Permission denied`, make it executable once: `chmod +x changelog.sh`.
 
 ---
 
 ## Part 0 - Set the scene
 
-Fork this repository, clone your fork, and run:
+Fork this repository, clone your fork, go into its folder and run the setup:
 
 ```bash
+cd devops-lab-conventional-commits
 ./setup.sh
 ```
 
-It creates a Clippy repository with a realistic history in `sandbox/clippy` (ignored by Git, it is your playground). The last release is tagged `v1.2.0`; the commits after it are the unreleased work.
+It creates a Clippy repository with a realistic history in `sandbox/clippy` (ignored by Git: it is your playground). It ends by listing the unreleased commits:
+
+```text
+Done. Repository: /home/you/devops-lab-conventional-commits/sandbox/clippy
+Tag v1.2.0 is the last release; commits after it are unreleased.
+a1bb1b7 fix stuff
+f2570c5 feat(stats)!: rename fields in /stats response
+8d43473 chore(deps): bump fastapi
+5dd179c wip
+ae62f4d docs: update README
+9f9e910 fix(redirect): return 404 for unknown code
+dd73ab1 fix: handle empty url
+1483074 feat(api): add custom aliases
+```
+
+Your hashes (the codes on the left) will differ.
 
 ---
 
 ## Part 1 - Recon: read the history
 
+Go into the sandbox and look (newest commit first):
+
 ```bash
 cd sandbox/clippy
 git log --oneline v1.2.0..HEAD
 git tag -n
+cd ../..
 ```
+
+`v1.2.0..HEAD` means "the commits after the tag `v1.2.0`". The last line takes you back to the lab folder (`..` is "the folder above").
 
 1. Which commits follow the pattern `type(scope): subject`? Which do not?
 2. Write down, for **each** unreleased commit, what kind of change you think it is (new feature, bug fix, docs, chore...) and whether a customer would notice it.
@@ -59,29 +112,65 @@ git tag -n
 
 ## Part 2 - Build the gatekeeper: a commit-msg hook
 
-Git runs `.git/hooks/commit-msg` with the path of the message file as its first argument. If the script exits non-zero, the commit is rejected.
+A **hook** is a script Git runs by itself at a certain moment. Git runs `commit-msg` just before saving a commit, and gives it the path of a file that holds the message. If the script exits with an error, the commit is refused. That is how a team stops `fixed stuff` from ever entering the history.
 
-Create `hooks/commit-msg` in **this lab repo** (not inside the sandbox), make it executable, and make it enforce:
+Open `hooks/commit-msg` in your editor. It reads the first line of the message and compares it with a **regular expression** (a "regex": a pattern that describes text). The pattern is built from pieces; two pieces are `TODO`.
 
-- first line matches `type(scope)?!?: subject`
-- types: `feat fix docs style refactor perf test build ci chore revert`
-- the type is lowercase, a space follows the colon, the subject has at least 3 characters and the line at most 72
-- merge commits are allowed
-- when it rejects, print **what was expected and what it got**, to standard error
+**Regex cheat sheet** (only what you need here):
 
-Test the script by hand with a message file before wiring it:
+| Write | Matches |
+|-------|---------|
+| `abc` | exactly `abc` |
+| `[a-z0-9-]` | **one** character: a lowercase letter, a digit or a dash |
+| `+` after something | that something, **one or more** times: `[a-z]+` matches `api` |
+| `.` | any one character |
+| `{3,72}` after something | that something, 3 to 72 times: `.{3,72}` is "3 to 72 characters of anything" |
+| `?` after a group | the group is optional |
+| `\(` and `\)` | a real bracket character (a plain `(` means "start of a group") |
+| `^` and `$` | the start and the end of the line |
+
+**TODO 1, the scope:** a real opening bracket, one or more lowercase letters, digits or dashes, a real closing bracket. **TODO 2, the subject:** 3 to 72 characters of anything. The rest of the hook (the types, the optional `!`, `: `, the error message) is done.
+
+<details>
+<summary>Show a hint for TODO 1</summary>
+
+Put three cheat-sheet rows next to each other: `\(` then `[a-z0-9-]+` then `\)`.
+
+</details>
+
+**Test it by hand** before you switch it on, with a message that must fail and one that must pass:
 
 ```bash
 echo "fixed stuff" > /tmp/m && hooks/commit-msg /tmp/m; echo "exit code: $?"
+echo "fix(api): handle empty url" > /tmp/m && hooks/commit-msg /tmp/m; echo "exit code: $?"
 ```
 
-Then switch it on in the sandbox repository only:
+The first one should print:
+
+```text
+Commit message rejected.
+  expected: type(scope): subject   for example: fix(api): handle empty url
+  types:    feat fix docs style refactor perf test build ci chore revert
+  got:      fixed stuff
+exit code: 1
+```
+
+and the second only `exit code: 0` (0 means "success" for every program). Try a few more: `Feat: capital`, `feat:no space`, `fix(): empty scope`. All three must be rejected.
+
+**Switch it on** in the sandbox repository only (`$PWD` is the folder you are in, so Git gets the full path of your `hooks` folder):
 
 ```bash
 git -C sandbox/clippy config core.hooksPath "$PWD/hooks"
 ```
 
-> **Break it** In the sandbox, try `git commit --allow-empty -m "fixed stuff"`. Read your own error message. Then try `git commit --allow-empty -m "chore: try the hook"` and see it pass. Is the error message good enough for a tired colleague at 18:00? Improve it.
+> **Break it** Try it for real in the sandbox (`git -C FOLDER` runs Git as if you were in FOLDER):
+>
+> ```bash
+> git -C sandbox/clippy commit --allow-empty -m "fixed stuff"
+> git -C sandbox/clippy commit --allow-empty -m "chore: try the hook"
+> ```
+>
+> The first is refused with your message, the second passes. Is the error message good enough for a tired colleague at 18:00? Improve it if you like (it is printed by the `echo ... >&2` lines: `>&2` sends a line to the error output).
 
 > **Think** A hook lives on one machine. How would a whole team get the same hook, and what would still let someone skip it (`--no-verify`)? What would you add on the server side?
 
@@ -89,32 +178,73 @@ git -C sandbox/clippy config core.hooksPath "$PWD/hooks"
 
 ## Part 3 - Release notes without a human: changelog.sh
 
-Write `changelog.sh` (run from the lab repo; it takes an optional path argument and defaults to `sandbox/clippy`). It must:
+Open `changelog.sh`. The plumbing is done: it finds the last tag by itself, reads the subject of every commit since, and has a helper `section TITLE REGEX` that prints the commits matching REGEX as a Markdown list, without the `type(scope):` prefix, and prints nothing when no commit matches. The **Features** section is written as the example:
 
-- find the **last tag** by itself (`git describe --tags --abbrev=0`)
-- read the commit subjects since that tag
-- print a Markdown changelog with sections **BREAKING CHANGES**, **Features** and **Bug Fixes**, showing the subject **without** the `type(scope):` prefix
-- leave out `docs`, `chore`, `wip` and anything that does not follow the format
-- skip a section when it has no entries
+```bash
+section "Features" '^feat(\([a-z0-9-]+\))?: '
+```
 
-Run it. Does the output match what you wrote down in Part 1?
+Read it with the cheat sheet: the line starts with `feat`, then an optional scope, then `: `. Your two TODOs: a **Bug Fixes** section (same idea, for `fix`) and a **BREAKING CHANGES** section (any type made of lowercase letters, an optional scope, and a `!` right before the colon). Remove the `#` in front of each TODO line when you fill it in, so it runs.
+
+Run it from the lab folder:
+
+```bash
+./changelog.sh
+```
+
+When it is right you see:
+
+```text
+## Changes since v1.2.0
+
+### BREAKING CHANGES
+- rename fields in /stats response
+
+### Features
+- add custom aliases
+
+### Bug Fixes
+- return 404 for unknown code
+- handle empty url
+```
+
+`docs`, `chore`, `wip` and `fix stuff` are not there: none of your patterns match them. Does it match what you wrote down in Part 1?
 
 ---
 
 ## Part 4 - The version number is a function: next-version.sh
 
-Write `next-version.sh` (same path convention). From the last tag and the commits after it, print the next version:
+Open `next-version.sh`. It already splits the last tag into three numbers (`MA`, `MI`, `PA` for major, minor, patch) and reads the **full** message of every commit since (subject and body, `%B`, so a `BREAKING CHANGE:` line in a body counts). Then it checks the rules from "Before you start", most important first; the first one that matches wins. The **patch** rule is done as the example:
 
-| Commits since the last tag contain | Next version |
-|------------------------------------|--------------|
-| a `!` after the type, or a `BREAKING CHANGE:` footer | major |
-| a `feat`, and no breaking change | minor |
-| only `fix` commits | patch |
-| nothing that matters to users (docs, chore) | unchanged |
+```bash
+elif grep -qE '^fix(\(|:)' <<< "$msgs"; then
+  echo "$MA.$MI.$((PA+1))"
+```
 
-> **Think** Check your Part 1 prediction. Was it right? Test your script on a throwaway repo with only a `fix:` commit after a tag, then with a `feat:`, then with a footer `BREAKING CHANGE:` in the commit body. The body is not in `%s`: which `git log` format placeholder gives the full message?
+`grep -qE 'regex' <<< "$msgs"` is true when at least one line of the messages matches. `$((PA+1))` is bash arithmetic: the patch number plus one. Your TODOs:
 
-When it works, tag a release in the sandbox with the version your script printed: `git -C sandbox/clippy tag -a v2.0.0 -m "Release 2.0.0"`.
+1. **Breaking**: replace `false` with a `grep` that finds a `!` before the colon **or** a line containing `BREAKING CHANGE:`. A regex says "this or that" with `(this|that)`.
+2. **Feature**: replace the second `false` with a `grep` that finds a line starting with `feat:` or `feat(`. (Copy the patch line and change one word.)
+3. **Minor version**: replace `echo "TODO"` with the new version: same major, minor plus one, patch back to 0.
+
+Run it:
+
+```bash
+./next-version.sh
+```
+
+For the seeded history it must print `2.0.0`.
+
+> **Think** Check your Part 1 prediction. Was it right? Why does the breaking rule come first, before the feature rule?
+
+When it works, tag a release in the sandbox with the version your script printed:
+
+```bash
+git -C sandbox/clippy tag -a v2.0.0 -m "Release 2.0.0"
+```
+
+> [!NOTE]
+> After this tag, everything on `main` is released, so `./changelog.sh` shows no changes any more. That is correct. Do not run `./verify.sh` yet: it reads the history from the `cleaned` branch you create in Part 5.
 
 ---
 
@@ -122,21 +252,72 @@ When it works, tag a release in the sandbox with the version your script printed
 
 `wip` and `fix stuff` are still in `main`. You never rewrite shared history, but a branch you own is yours.
 
-1. In the sandbox create a branch from `main` called `cleaned`.
-2. Use **interactive rebase** (`git rebase -i v1.2.0`) to **reword** the two bad messages so they follow the format. Decide yourself what a good message is by reading each commit's diff (`git show`).
-3. Compare the two branches: `git log --oneline main` against `git log --oneline cleaned`.
+**Step 1.** In the sandbox, create a branch `cleaned` from `main` and look at what the two bad commits really changed (`git show` displays one commit; use the hashes from your own log):
+
+```bash
+cd sandbox/clippy
+git switch -c cleaned main
+git log --oneline v1.2.0..HEAD
+git show <hash of wip>
+git show <hash of fix stuff>
+```
+
+Decide what a good message is for each, in the `type(scope): subject` format.
+
+**Step 2. Interactive rebase.** It lets you change commits one by one. This command opens your list of commits in the **nano** editor:
+
+```bash
+git -c core.editor=nano rebase -i v1.2.0
+```
+
+You see one line per commit, oldest first, each starting with `pick`:
+
+```text
+pick 1483074 feat(api): add custom aliases
+pick dd73ab1 fix: handle empty url
+...
+pick 5dd179c wip
+...
+pick a1bb1b7 fix stuff
+```
+
+On the `wip` line and on the `fix stuff` line, change the word `pick` to `reword` (move with the arrow keys). Leave every other line exactly as it is. Save and close: `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+Git now stops at each of the two commits and opens nano with the old message. Replace it with your new message, then save and close the same way. Your hook checks every new message, so a bad one is refused. At the end you see `Successfully rebased and updated refs/heads/cleaned.`
+
+**Step 3. Compare the two branches**, then go back to the lab folder:
+
+```bash
+git log --oneline main
+git log --oneline cleaned
+cd ../..
+```
+
+Same number of commits, same changes, better messages, and new hashes for the rewritten ones (and everything after them).
 
 > **Break it** Why would doing this on `main` after others cloned it be a disaster? What does a teammate's `git pull` do when the history was rewritten?
+
+> **Stuck?**
+>
+> | You see | It means | Do this |
+> |---------|----------|---------|
+> | `Permission denied` when you run a script | it is not executable | `chmod +x hooks/commit-msg changelog.sh next-version.sh` |
+> | `No such file or directory` for `./verify.sh` or `./changelog.sh` | you are in the sandbox, not the lab folder | `cd ../..` |
+> | `syntax error near unexpected token` | a quote or bracket is missing in your line | compare it with the example line right above, character by character |
+> | the rebase stopped with `could not apply` or you are lost in it | | `git rebase --abort` puts the branch back as it was; start Step 2 again |
+> | a full-screen editor with `~` on the left (vim) | Git opened vim instead of nano | `Esc`, type `:q!`, `Enter`, and use the `-c core.editor=nano` command above |
 
 ---
 
 ## Part 6 - Prove it
 
+From the lab folder, after Part 5 (the sandbox must be on the `cleaned` branch, where you left it):
+
 ```bash
 ./verify.sh
 ```
 
-It runs your hook against valid and invalid messages, your scripts against the seeded history and against throwaway repos, and checks your `cleaned` branch.
+It runs your hook against 15 valid and invalid messages, your scripts against the seeded history and against small throwaway repositories (only a fix, a feature, a `BREAKING CHANGE:` footer, only docs), and checks your `cleaned` branch. Each line starts with `PASS` or `FAIL`; a line like `FAIL  rejects: feat:no space` tells you exactly which message your hook got wrong. Keep going until it ends with **ALL CHECKS PASSED (30/30)**.
 
 ---
 
@@ -172,7 +353,7 @@ Answer the questions in `SUBMISSION.md` in **your fork** (paste output in code b
 
 **Files to commit**
 
-- `hooks/commit-msg`, `changelog.sh` and `next-version.sh`: committed to the repo
+- `hooks/commit-msg`, `changelog.sh` and `next-version.sh`: the starters, with your TODOs filled in, committed to the repo
 
 **Questions to answer**
 
