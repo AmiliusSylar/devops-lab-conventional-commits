@@ -15,12 +15,12 @@ msgs=$(git -C "$repo" log "$last"..HEAD --format='%B')
 
 # The rules, from the most important to the least. The first one that matches wins.
 #   grep -qE 'regex' <<< "$msgs"   is true when at least one line of the messages matches.
-if false; then
+if grep -qE '(!:|BREAKING CHANGE:)' <<< "$msgs"; then
   # TODO 1: replace "false" above with a grep that finds a breaking change:
   #         a line like "feat(stats)!: ..." (a ! before the colon) OR a line containing "BREAKING CHANGE:".
   #         A regex can say "this OR that" with (this|that).
   echo "$((MA+1)).0.0"
-elif false; then
+elif grep -qE '^feat(\(|:)' <<< "$msgs"; then
   # TODO 2: replace "false" above with a grep that finds a line starting with feat: or feat(
   echo "TODO"   # TODO 3: the new minor version. Look at the major line above and at the patch line below.
 elif grep -qE '^fix(\(|:)' <<< "$msgs"; then

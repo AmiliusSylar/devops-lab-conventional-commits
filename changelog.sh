@@ -28,11 +28,14 @@ echo
 # TODO 1: BREAKING CHANGES: any type, optional scope, and a ! right before the colon.
 #         Look at the Features line below and add the ! in the right place.
 # section "BREAKING CHANGES" 'TODO'
+section "BREAKING CHANGES" '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!: '
+
 
 # Example (done for you): feat, an optional scope, then ": " (no !, so breaking features are not listed twice).
 section "Features" '^feat(\([a-z0-9-]+\))?: '
 
 # TODO 2: Bug Fixes: like Features, but for fix.
 # section "Bug Fixes" 'TODO'
+section "Bug Fixes" '^fix(\([a-z0-9-]+\))?: '
 
 # docs, chore, wip and unstructured messages match none of the regexes above, so they are left out.
